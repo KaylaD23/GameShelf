@@ -206,10 +206,25 @@ def detect_executables(roots: Iterable[str | Path]) -> dict[str,str]:
         for e in EMULATORS:
             if e.key in found: continue
             for parent in parents:
-                candidate=parent/e.folder/e.executable
+                folder_root = parent / e.folder
+                candidate = folder_root / e.executable
                 if candidate.is_file():
-                    found[e.key]=path_norm(candidate)
+                    found[e.key] = path_norm(candidate)
                     break
+                # Official release archives do not all use the historical
+                # executable filename or a flat folder layout. Search only
+                # this emulator's known installation directory, never a drive.
+                alternate_names = {e.executable.casefold()}
+                if e.key == "pcsx2":
+                    alternate_names.add("pcsx2-qt.exe")
+                if folder_root.is_dir():
+                    matches = [item for item in folder_root.rglob("*")
+                               if item.is_file() and item.name.casefold() in alternate_names]
+                    if matches:
+                        matches.sort(key=lambda item: (len(item.relative_to(folder_root).parts),
+                                                        item.as_posix().casefold()))
+                        found[e.key] = path_norm(matches[0])
+                        break
     return found
 
 
